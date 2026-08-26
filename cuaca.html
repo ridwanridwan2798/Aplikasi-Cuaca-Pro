@@ -1,0 +1,454 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Aplikasi Cuaca Premium</title>
+    
+    <!-- Leaflet CSS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <!-- FontAwesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
+    
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap');
+
+        :root {
+            --bg-color: #0F172A;
+            --card-bg: rgba(30, 41, 59, 0.7);
+            --card-border: rgba(255, 255, 255, 0.1);
+            --text-main: #F8FAFC;
+            --text-muted: #94A3B8;
+            --accent: #38BDF8;
+            --accent-glow: rgba(56, 189, 248, 0.3);
+            --gradient-bg: linear-gradient(135deg, #0F172A 0%, #1E1B4B 100%);
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+        body {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            background: var(--gradient-bg);
+            color: var(--text-main);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow-x: hidden;
+        }
+
+        .glass {
+            background: var(--card-bg);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid var(--card-border);
+            border-radius: 24px;
+        }
+
+        .app-container {
+            max-width: 480px;
+            margin: 0 auto;
+            width: 100%;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            position: relative;
+            box-shadow: 0 0 40px rgba(0,0,0,0.5);
+            background: inherit;
+        }
+
+        /* HEADER & SEARCH */
+        header {
+            padding: 20px 20px 10px;
+            position: sticky;
+            top: 0;
+            z-index: 1000;
+            background: linear-gradient(180deg, var(--bg-color) 40%, transparent 100%);
+        }
+
+        .search-wrapper {
+            position: relative;
+            display: flex;
+            align-items: center;
+            background: rgba(15, 23, 42, 0.6);
+            border: 1px solid var(--card-border);
+            border-radius: 20px;
+            padding: 5px 15px;
+            transition: all 0.3s ease;
+        }
+        
+        .search-wrapper:focus-within { border-color: var(--accent); box-shadow: 0 0 15px var(--accent-glow); }
+        .search-wrapper i { color: var(--text-muted); font-size: 1.1rem; }
+        
+        #searchInput {
+            flex: 1; background: transparent; border: none; color: var(--text-main);
+            padding: 12px 10px; font-family: inherit; font-size: 0.95rem; outline: none;
+        }
+        #searchInput::placeholder { color: var(--text-muted); }
+
+        .search-results {
+            position: absolute; top: 100%; left: 0; right: 0; margin-top: 8px;
+            max-height: 250px; overflow-y: auto; display: none; z-index: 2000; padding: 10px;
+        }
+        .search-item {
+            padding: 12px 15px; border-radius: 12px; cursor: pointer;
+            margin-bottom: 5px; display: flex; align-items: center; gap: 10px;
+        }
+        .search-item:hover { background: rgba(255, 255, 255, 0.1); }
+
+        /* MAIN CONTENT */
+        main { flex: 1; overflow-y: auto; padding: 10px 20px 30px; display: flex; flex-direction: column; gap: 24px; }
+
+        .current-weather { padding: 30px 20px; text-align: center; position: relative; overflow: hidden; }
+        .current-weather::before {
+            content: ''; position: absolute; top: -50%; left: -50%; width: 200%; height: 200%;
+            background: radial-gradient(circle, var(--accent-glow) 0%, transparent 60%); z-index: -1; opacity: 0.5;
+        }
+        .location-title { font-size: 1.2rem; font-weight: 600; margin-bottom: 5px; display: flex; align-items: center; justify-content: center; gap: 8px; }
+        .location-title i { color: var(--accent); }
+        .current-date { font-size: 0.85rem; color: var(--text-muted); margin-bottom: 20px; }
+        .main-temp-wrapper { display: flex; align-items: center; justify-content: center; gap: 15px; margin-bottom: 10px; }
+        .main-icon { font-size: 4.5rem; filter: drop-shadow(0 0 10px rgba(255,255,255,0.2)); }
+        .main-temp { font-size: 4rem; font-weight: 700; line-height: 1; background: linear-gradient(to bottom, #fff, #94A3B8); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+        .temp-unit { font-size: 1.5rem; font-weight: 500; vertical-align: super; -webkit-text-fill-color: var(--text-muted); }
+        .weather-desc { font-size: 1.1rem; font-weight: 500; text-transform: capitalize; color: var(--accent); }
+
+        /* TABS & MENUS */
+        .menu-container { display: flex; background: rgba(15, 23, 42, 0.8); border-radius: 16px; padding: 6px; gap: 5px; }
+        .menu-btn {
+            flex: 1; background: transparent; border: none; color: var(--text-muted); padding: 10px 5px;
+            border-radius: 12px; font-family: inherit; font-size: 0.85rem; font-weight: 600; cursor: pointer;
+            transition: all 0.3s; display: flex; flex-direction: column; align-items: center; gap: 4px;
+        }
+        .menu-btn.active { background: var(--accent); color: #0F172A; box-shadow: 0 4px 15px var(--accent-glow); }
+
+        .day-selector { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 5px; scrollbar-width: none; }
+        .day-selector::-webkit-scrollbar { display: none; }
+        .day-btn { background: transparent; border: 1px solid var(--card-border); color: var(--text-muted); padding: 8px 16px; border-radius: 20px; font-size: 0.85rem; white-space: nowrap; cursor: pointer; }
+        .day-btn.active { background: var(--card-border); color: var(--text-main); border-color: rgba(255,255,255,0.3); }
+
+        .hourly-container { display: flex; gap: 12px; overflow-x: auto; padding: 5px 0 15px 0; scrollbar-width: none; }
+        .hourly-container::-webkit-scrollbar { display: none; }
+        .hourly-card { min-width: 80px; padding: 15px 10px; display: flex; flex-direction: column; align-items: center; gap: 12px; border-radius: 20px; background: rgba(30, 41, 59, 0.4); border: 1px solid var(--card-border); }
+        .h-time { font-size: 0.8rem; color: var(--text-muted); }
+        .h-icon { font-size: 1.8rem; }
+        .h-val { font-size: 1rem; font-weight: 600; }
+
+        /* MAP SECTION */
+        .map-section { border-radius: 24px; overflow: hidden; border: 1px solid var(--card-border); position: relative; }
+        .map-header { position: absolute; top: 0; left: 0; right: 0; padding: 12px 15px; background: linear-gradient(180deg, rgba(0,0,0,0.7) 0%, transparent 100%); z-index: 400; font-size: 0.9rem; font-weight: 500; display: flex; align-items: center; gap: 8px; pointer-events: none;}
+        #map { width: 100%; height: 250px; z-index: 1; background: #1E293B; }
+        .leaflet-layer, .leaflet-control-zoom-in, .leaflet-control-zoom-out, .leaflet-control-attribution { filter: invert(100%) hue-rotate(180deg) brightness(95%) contrast(90%); }
+
+        /* CUSTOM ANIMATED MARKERS FOR RAIN & STORM */
+        .pulse-storm {
+            border-radius: 50%; box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7);
+            animation: pulse-storm-anim 1.5s infinite;
+            display: flex; justify-content: center; align-items: center;
+        }
+        .pulse-rain {
+            border-radius: 50%; box-shadow: 0 0 0 0 rgba(59, 130, 246, 0.7);
+            animation: pulse-rain-anim 1.5s infinite;
+            display: flex; justify-content: center; align-items: center;
+        }
+        @keyframes pulse-storm-anim {
+            0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7); }
+            70% { transform: scale(1); box-shadow: 0 0 0 15px rgba(239, 68, 68, 0); }
+            100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
+        }
+        @keyframes pulse-rain-anim {
+            0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(59, 130, 246, 0.7); }
+            70% { transform: scale(1); box-shadow: 0 0 0 15px rgba(59, 130, 246, 0); }
+            100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(59, 130, 246, 0); }
+        }
+
+        /* LOADER */
+        .loader-wrapper {
+            position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+            background: var(--bg-color); display: flex; flex-direction: column;
+            justify-content: center; align-items: center; z-index: 9999; transition: opacity 0.5s;
+        }
+        .spinner { width: 50px; height: 50px; border: 4px solid var(--card-border); border-top-color: var(--accent); border-radius: 50%; animation: spin 1s linear infinite; margin-bottom: 15px; }
+        @keyframes spin { 100% { transform: rotate(360deg); } }
+    </style>
+</head>
+<body>
+
+<div class="loader-wrapper" id="loader">
+    <div class="spinner"></div>
+    <p style="color: var(--text-muted); font-size: 0.9rem;">Memperbarui data cuaca...</p>
+</div>
+
+<div class="app-container">
+    <header>
+        <div class="search-wrapper">
+            <i class="fa-solid fa-magnifying-glass"></i>
+            <input type="text" id="searchInput" placeholder="Cari kota atau lokasi..." oninput="searchLocation()">
+            <div class="search-results glass" id="searchResults"></div>
+        </div>
+    </header>
+
+    <main>
+        <section class="current-weather glass">
+            <div class="location-title">
+                <i class="fa-solid fa-location-dot"></i> <span id="locationName">Mendeteksi...</span>
+            </div>
+            <div class="current-date" id="currentDate">--</div>
+            
+            <div class="main-temp-wrapper">
+                <div class="main-icon" id="mainIcon">☁️</div>
+                <div class="main-temp"><span id="mainTempVal">--</span><span class="temp-unit">°C</span></div>
+            </div>
+            <div class="weather-desc" id="mainDesc">Memuat Data</div>
+        </section>
+
+        <div class="menu-container">
+            <button class="menu-btn active" onclick="setMenu('suhu', this)"><i class="fa-solid fa-temperature-half"></i> Suhu</button>
+            <button class="menu-btn" onclick="setMenu('hujan', this)"><i class="fa-solid fa-cloud-showers-water"></i> Hujan</button>
+            <button class="menu-btn" onclick="setMenu('angin', this)"><i class="fa-solid fa-wind"></i> Angin</button>
+        </div>
+
+        <section>
+            <div class="day-selector" id="dayTabs"></div>
+            <div class="hourly-container" id="hourlyContainer"></div>
+        </section>
+
+        <section class="map-section glass">
+            <div class="map-header"><i class="fa-solid fa-map"></i> Radar Lokasi</div>
+            <div id="map"></div>
+        </section>
+    </main>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+    let map, marker, mapCircle;
+    let weatherData = null;
+    let currentMenu = 'suhu';
+    let selectedDate = '';
+
+    const weatherInfo = {
+        0: { icon: '☀️', desc: 'Cerah' }, 1: { icon: '🌤️', desc: 'Cerah Berawan' },
+        2: { icon: '⛅', desc: 'Berawan' }, 3: { icon: '☁️', desc: 'Mendung' },
+        45: { icon: '🌫️', desc: 'Berkabut' }, 48: { icon: '🌫️', desc: 'Kabut Tebal' },
+        51: { icon: '🌦️', desc: 'Gerimis Ringan' }, 53: { icon: '🌧️', desc: 'Gerimis' },
+        55: { icon: '🌧️', desc: 'Gerimis Lebat' }, 61: { icon: '🌦️', desc: 'Hujan Ringan' },
+        63: { icon: '🌧️', desc: 'Hujan Sedang' }, 65: { icon: '⛈️', desc: 'Hujan Lebat' },
+        71: { icon: '🌨️', desc: 'Salju Ringan' }, 95: { icon: '🌩️', desc: 'Badai Petir' },
+        99: { icon: '🌪️', desc: 'Badai Petir Hebat' }
+    };
+
+    function initMap() {
+        map = L.map('map', { zoomControl: false }).setView([-2.5489, 118.0149], 5);
+        L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', { attribution: '' }).addTo(map);
+
+        map.on('click', function(e) { fetchWeather(e.latlng.lat, e.latlng.lng, "Titik Peta"); });
+    }
+
+    // Fungsi Update Marker dengan Animasi Cuaca
+    function updateMarker(lat, lon, weatherCode = 0) {
+        if (marker) map.removeLayer(marker);
+        if (mapCircle) map.removeLayer(mapCircle);
+        
+        let markerClass = 'custom-div-icon';
+        let color = '#38BDF8'; // Biru default
+        let iconHtml = '';
+        
+        // Logika Deteksi Hujan / Petir
+        if (weatherCode >= 95) { 
+            // Badai Petir
+            color = '#ef4444'; // Merah
+            markerClass += ' pulse-storm';
+            iconHtml = '<i class="fa-solid fa-bolt" style="color:white; font-size:12px;"></i>';
+        } else if ((weatherCode >= 51 && weatherCode <= 65) || (weatherCode >= 80 && weatherCode <= 82)) { 
+            // Hujan / Gerimis
+            color = '#3b82f6'; // Biru gelap
+            markerClass += ' pulse-rain';
+            iconHtml = '<i class="fa-solid fa-droplet" style="color:white; font-size:12px;"></i>';
+        } else {
+            // Cerah / Berawan
+            iconHtml = '<div style="background-color:#38BDF8;width:12px;height:12px;border-radius:50%;"></div>';
+        }
+
+        const customIcon = L.divIcon({
+            className: markerClass,
+            html: `<div style='background-color:${color};width:24px;height:24px;border-radius:50%;border:2px solid white;display:flex;justify-content:center;align-items:center;'>${iconHtml}</div>`,
+            iconSize: [24, 24],
+            iconAnchor: [12, 12]
+        });
+
+        marker = L.marker([lat, lon], {icon: customIcon}).addTo(map);
+        
+        // Area Lingkaran Berwarna
+        mapCircle = L.circle([lat, lon], {
+            color: color,
+            fillColor: color,
+            fillOpacity: 0.2,
+            radius: 5000 // Radius 5 Kilometer
+        }).addTo(map);
+
+        map.flyTo([lat, lon], 11, { duration: 1.5 });
+    }
+
+    function showLoader() { document.getElementById('loader').style.display = 'flex'; }
+    function hideLoader() { setTimeout(() => { document.getElementById('loader').style.display = 'none'; }, 500); }
+
+    function getUserLocation() {
+        showLoader();
+        if (navigator.geolocation) {
+            navigator.geolocation.getCurrentPosition(
+                (pos) => { fetchWeather(pos.coords.latitude, pos.coords.longitude, "Lokasi Saat Ini"); },
+                (err) => { fetchWeather(-6.2088, 106.8456, "Jakarta"); },
+                { enableHighAccuracy: true, timeout: 5000 }
+            );
+        } else {
+            fetchWeather(-6.2088, 106.8456, "Jakarta");
+        }
+    }
+
+    async function fetchWeather(lat, lon, locName) {
+        showLoader();
+        document.getElementById('locationName').innerText = locName;
+        
+        const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,weather_code&hourly=temperature_2m,precipitation,wind_direction_10m,weathercode&timezone=auto`;
+        
+        try {
+            const response = await fetch(url);
+            weatherData = await response.json();
+            
+            const currentTemp = weatherData.current.temperature_2m;
+            const currentCode = weatherData.current.weather_code;
+            const info = weatherInfo[currentCode] || { icon: '☁️', desc: 'Tidak Diketahui' };
+            
+            document.getElementById('mainTempVal').innerText = Math.round(currentTemp);
+            document.getElementById('mainIcon').innerText = info.icon;
+            document.getElementById('mainDesc').innerText = info.desc;
+
+            const options = { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' };
+            document.getElementById('currentDate').innerText = new Date().toLocaleDateString('id-ID', options);
+
+            selectedDate = weatherData.hourly.time[0].split('T')[0];
+            
+            // Update peta sekaligus mengirim data cuaca saat ini untuk animasi
+            updateMarker(lat, lon, currentCode);
+            
+            renderDayTabs();
+            renderForecast();
+        } catch (error) { console.error(error); }
+        hideLoader();
+    }
+
+    function renderDayTabs() {
+        const container = document.getElementById('dayTabs');
+        container.innerHTML = '';
+        const uniqueDates = [...new Set(weatherData.hourly.time.map(t => t.split('T')[0]))];
+        
+        uniqueDates.slice(0, 7).forEach((date, i) => {
+            let label = i === 0 ? "Hari Ini" : i === 1 ? "Besok" : new Date(date).toLocaleDateString('id-ID', {weekday:'short', day:'numeric'});
+            const btn = document.createElement('button');
+            btn.className = `day-btn ${date === selectedDate ? 'active' : ''}`;
+            btn.innerText = label;
+            btn.onclick = () => {
+                selectedDate = date;
+                document.querySelectorAll('.day-btn').forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+                renderForecast();
+            };
+            container.appendChild(btn);
+        });
+    }
+
+    // Prediksi Cuaca diubah menjadi SETIAP 1 JAM
+    function renderForecast() {
+        const container = document.getElementById('hourlyContainer');
+        container.innerHTML = '';
+
+        const times = weatherData.hourly.time;
+        for (let i = 0; i < times.length; i++) {
+            const timeStr = times[i];
+            const datePart = timeStr.split('T')[0];
+            const hourPart = timeStr.split('T')[1].substring(0, 5);
+
+            // Cek hanya berdasarkan tanggal (tanpa skip kelipatan 3)
+            if (datePart === selectedDate) {
+                let valHtml = '';
+                let iconHtml = '';
+
+                if (currentMenu === 'suhu') {
+                    const temp = Math.round(weatherData.hourly.temperature_2m[i]);
+                    const code = weatherData.hourly.weathercode[i];
+                    iconHtml = (weatherInfo[code] || {icon:'☁️'}).icon;
+                    valHtml = `${temp}°`;
+                } else if (currentMenu === 'hujan') {
+                    const rain = weatherData.hourly.precipitation[i];
+                    iconHtml = '<i class="fa-solid fa-droplet" style="color:#38BDF8"></i>';
+                    valHtml = `${rain}mm`;
+                } else if (currentMenu === 'angin') {
+                    const windDir = weatherData.hourly.wind_direction_10m[i];
+                    iconHtml = `<i class="fa-solid fa-location-arrow" style="transform: rotate(${windDir - 45}deg); color:#94A3B8;"></i>`;
+                    valHtml = `${windDir}°`;
+                }
+
+                container.innerHTML += `
+                    <div class="hourly-card">
+                        <div class="h-time">${hourPart}</div>
+                        <div class="h-icon">${iconHtml}</div>
+                        <div class="h-val">${valHtml}</div>
+                    </div>
+                `;
+            }
+        }
+    }
+
+    function setMenu(menu, btnEl) {
+        currentMenu = menu;
+        document.querySelectorAll('.menu-btn').forEach(b => b.classList.remove('active'));
+        btnEl.classList.add('active');
+        if(weatherData) renderForecast();
+    }
+
+    let searchTimeout;
+    async function searchLocation() {
+        const query = document.getElementById('searchInput').value;
+        const resDiv = document.getElementById('searchResults');
+        
+        if (query.length < 3) { resDiv.style.display = 'none'; return; }
+
+        clearTimeout(searchTimeout);
+        searchTimeout = setTimeout(async () => {
+            try {
+                const res = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${query}&count=5&language=id`);
+                const data = await res.json();
+                
+                if (data.results && data.results.length > 0) {
+                    resDiv.innerHTML = '';
+                    data.results.forEach(city => {
+                        const div = document.createElement('div');
+                        div.className = 'search-item';
+                        div.innerHTML = `<i class="fa-solid fa-map-pin" style="color:var(--text-muted)"></i> 
+                                         <div>
+                                            <div style="font-weight:600">${city.name}</div>
+                                            <div style="font-size:0.8rem;color:var(--text-muted)">${city.admin1 || ''}, ${city.country}</div>
+                                         </div>`;
+                        div.onclick = () => {
+                            fetchWeather(city.latitude, city.longitude, city.name);
+                            resDiv.style.display = 'none';
+                            document.getElementById('searchInput').value = '';
+                        };
+                        resDiv.appendChild(div);
+                    });
+                    resDiv.style.display = 'block';
+                }
+            } catch(e) {}
+        }, 500);
+    }
+
+    document.addEventListener('click', (e) => {
+        if (!e.target.closest('.search-wrapper')) {
+            document.getElementById('searchResults').style.display = 'none';
+        }
+    });
+
+    window.onload = () => { initMap(); getUserLocation(); };
+</script>
+</body>
+</html>
